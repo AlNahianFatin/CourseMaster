@@ -5,7 +5,7 @@ const enrollCourse = async (req, res) => {
     const enrollment = await enrollmentService.enrollCourse(
       req.user.id,
       req.params.courseId,
-      req.body.batchId
+      req.body?.batchId
     );
     res.status(201).json(enrollment);
   } catch (err) {
@@ -25,6 +25,7 @@ const myEnrollments = async (req, res) => {
 const completeLesson = async (req, res) => {
   try {
     const data = await enrollmentService.completeLesson(
+      req.user.id,
       req.params.enrollId,
       req.body.lessonId
     );

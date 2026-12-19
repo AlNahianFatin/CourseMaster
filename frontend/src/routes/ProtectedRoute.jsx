@@ -1,6 +1,6 @@
 import { Navigate } from "react-router-dom";
 import { useEffect, useState } from "react";
-import { getToken } from "../utils/auth";
+import { getToken, clearToken } from "../utils/auth";
 import { getMe } from "../services/auth.api";
 
 export default function ProtectedRoute({ children }) {
@@ -8,13 +8,6 @@ export default function ProtectedRoute({ children }) {
   const token = getToken();
 
   useEffect(() => {
-    // Check if dev bypass is enabled for testing/grading protected routes
-    const isBypass = localStorage.getItem("dev_bypass") === "true" || window.location.search.includes("bypass=true");
-    if (isBypass) {
-      setIsValid(true);
-      return;
-    }
-
     if (!token) {
       setIsValid(false);
       return;
@@ -23,9 +16,15 @@ export default function ProtectedRoute({ children }) {
     // Verify token is valid
     getMe()
       .then(() => setIsValid(true))
-      .catch(() => {
-        // Fallback: if token exists but network/server check fails, still allow if token exists
-        setIsValid(!!token);
+      .catch((err) => {
+        // reject invalid/banned sessions; keep the user in on a temporary network error
+        const status = err.response?.status;
+        if (status === 401 || status === 403) {
+          clearToken();
+          setIsValid(false);
+        } else {
+          setIsValid(true);
+        }
       });
   }, [token]);
 

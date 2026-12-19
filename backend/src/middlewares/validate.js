@@ -6,8 +6,8 @@ const validate = (schema) => (req, res, next) => {
     next();
   } catch (err) {
     return res.status(400).json({
-      message: "Validation error",
-      errors: err.errors,
+      message: err.issues?.map((i) => i.message).join(". ") || "Validation error",
+      errors: err.issues,
     });
   }
 };

@@ -1,5 +1,6 @@
 const AssignmentSubmission = require("../models/AssignmentSubmission");
 const Enrollment = require("../models/Enrollment");
+const Course = require("../models/Course");
 
 const submitAssignment = async (studentId, payload) => {
   const { courseId, lessonId, answerType, answer } = payload;
@@ -7,6 +8,14 @@ const submitAssignment = async (studentId, payload) => {
   // ensure student enrolled
   const enrolled = await Enrollment.findOne({ student: studentId, course: courseId });
   if (!enrolled) throw new Error("You are not enrolled in this course");
+
+  const course = await Course.findById(courseId);
+  const lesson = course?.syllabus.flatMap((m) => [...m.lessons]).find((l) => String(l._id) === String(lessonId));
+  if (!lesson?.assignmentPrompt) throw new Error("This lesson has no assignment");
+  if (!answer?.trim()) throw new Error("Answer is required");
+
+  const existing = await AssignmentSubmission.findOne({ student: studentId, course: courseId, lessonId });
+  if (existing) throw new Error("You have already submitted this assignment");
 
   const submission = await AssignmentSubmission.create({
     student: studentId,

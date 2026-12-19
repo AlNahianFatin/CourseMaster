@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { fetchCourseById } from "../../../store/slices/coursesSlice";
+import { fetchCourseById, clearCurrentCourse } from "../../../store/slices/coursesSlice";
 import { useNavigate, useParams } from "react-router-dom";
-import { updateCourseAsync } from "../../../store/slices/adminSlice";
+import { updateCourseAsync, clearError } from "../../../store/slices/adminSlice";
+import { toLocalInput } from "../../../utils/date";
 
 export default function EditCourse() {
     const { id } = useParams();
@@ -24,13 +25,14 @@ export default function EditCourse() {
     });
 
     useEffect(() => {
-        if (!currentCourse || currentCourse._id !== id) {
-            dispatch(fetchCourseById(id));
-        }
-    }, [dispatch, id, currentCourse]);
+        // always load the saved version, never a cached copy
+        dispatch(clearError());
+        dispatch(fetchCourseById(id));
+        return () => dispatch(clearCurrentCourse());
+    }, [dispatch, id]);
 
     useEffect(() => {
-        if (currentCourse) {
+        if (currentCourse?._id === id) {
             setForm({
                 title: currentCourse.title || "",
                 description: currentCourse.description || "",
@@ -38,11 +40,11 @@ export default function EditCourse() {
                 price: currentCourse.price || 0,
                 category: currentCourse.category || "",
                 tags: (currentCourse.tags || []).join(", "),
-                batches: currentCourse.batches || [],
-                syllabus: currentCourse.syllabus || [],
+                batches: structuredClone(currentCourse.batches || []),
+                syllabus: structuredClone(currentCourse.syllabus || []), // store data is read-only
             });
         }
-    }, [currentCourse]);
+    }, [currentCourse, id]);
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -434,7 +436,7 @@ export default function EditCourse() {
                                                                 />
                                                                 <input
                                                                     type="datetime-local"
-                                                                    value={lesson?.liveClassDate ? new Date(lesson.liveClassDate).toISOString().slice(0, 16) : ""}
+                                                                    value={toLocalInput(lesson?.liveClassDate)}
                                                                     onChange={(e) => {
                                                                         const newSyllabus = form.syllabus.map((mod, mIdx) => {
                                                                             if (mIdx === modIdx) {

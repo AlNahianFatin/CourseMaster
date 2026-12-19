@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, Link } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchCourseById } from "../../store/slices/coursesSlice";
 import { completeLessonAsync, fetchMyEnrollments } from "../../store/slices/enrollmentSlice";
@@ -48,6 +48,8 @@ export default function CoursePlayer() {
     const { id } = useParams();
     const dispatch = useDispatch();
     const [enrollment, setEnrollment] = useState(null);
+    const [enrollmentLoaded, setEnrollmentLoaded] = useState(false);
+    const { user } = useSelector((state) => state.auth);
     const [selectedModule, setSelectedModule] = useState(0);
     const [selectedLesson, setSelectedLesson] = useState(0);
     const [loading, setLoading] = useState(true);
@@ -64,7 +66,9 @@ export default function CoursePlayer() {
                 setEnrollment(userEnroll);
             } catch (err) {
                 console.error("Failed to load enrollment:", err);
-            }
+            } finally {
+        setEnrollmentLoaded(true);
+      }
         };
         fetchEnrollment();
     }, [id, dispatch]);
@@ -99,7 +103,7 @@ export default function CoursePlayer() {
         }
     };
 
-    if (loading) {
+    if (loading || !enrollmentLoaded) {
         return (
             <div className="flex justify-center items-center min-h-screen">
                 <span className="loading loading-spinner loading-lg"></span>
@@ -109,6 +113,15 @@ export default function CoursePlayer() {
 
     if (!currentCourse) {
         return <div className="alert alert-error">Course not found</div>;
+    }
+
+    if (!enrollment && user?.role !== "admin") {
+      return (
+        <div className="alert alert-warning max-w-xl mx-auto mt-6">
+          <span>You need to enroll in this course to watch its lessons.</span>
+          <Link to={`/courses/${id}`} className="btn btn-sm">View course</Link>
+        </div>
+      );
     }
 
     const module = currentCourse.syllabus?.[selectedModule];
@@ -139,9 +152,9 @@ export default function CoursePlayer() {
                         <div className="card bg-base-100 shadow">
                             <div className="card-body p-3 sm:p-6">
                                 <h3 className="card-title text-base sm:text-lg md:text-xl break-words">{lesson.title}</h3>
-                                <div className="bg-base-300 rounded overflow-hidden mt-2 sm:mt-4">
+                                <div className="bg-base-300 rounded overflow-hidden mt-2 sm:mt-4 aspect-video">
                                     <iframe
-                                        style={{ height: '700px', width: '300px' }}
+                                        className="w-full h-full"
                                         src={convertToEmbedUrl(lesson.videoUrl)}
                                         title={lesson.title}
                                         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
@@ -152,10 +165,10 @@ export default function CoursePlayer() {
 
                                 <button
                                     onClick={handleMarkComplete}
-                                    disabled={!!enrollment?.progress?.completedLessons?.includes(lesson)}
-                                    className={`btn btn-sm sm:btn-md ${enrollment?.progress?.completedLessons?.includes(lesson) ? "btn-disabled" : "btn-success"} mt-3 sm:mt-4 w-full sm:w-auto`}
+                                    disabled={!!enrollment?.progress?.completedLessons?.includes(lesson._id)}
+                                    className={`btn btn-sm sm:btn-md ${enrollment?.progress?.completedLessons?.includes(lesson._id) ? "btn-disabled" : "btn-success"} mt-3 sm:mt-4 w-full sm:w-auto`}
                                 >
-                                    {enrollment?.progress?.completedLessons?.includes(lesson) ? "Completed ✓" : "✓ Mark as Complete"}
+                                    {enrollment?.progress?.completedLessons?.includes(lesson._id) ? "Completed ✓" : "✓ Mark as Complete"}
                                 </button>
                             </div>
                         </div>
@@ -189,6 +202,7 @@ export default function CoursePlayer() {
 
                     {lesson?.assignmentPrompt && (
                         <AssignmentSubmission
+              key={lesson._id}
                             courseId={id}
                             lessonId={lesson._id}
                             prompt={lesson.assignmentPrompt}
@@ -199,6 +213,7 @@ export default function CoursePlayer() {
 
                     {lesson?.quiz && lesson.quiz.length > 0 && (
                         <QuizInterface
+              key={lesson._id}
                             quiz={lesson.quiz}
                             courseId={id}
                             lessonId={lesson._id}
@@ -560,27 +575,17 @@ function QuizInterface({ quiz, courseId, lessonId, enrollment, onComplete }) {
     }, [courseId, lessonId]);
 
     const handleAnswer = (questionIdx, optionIdx) => {
-        // Always allow answering - if there's a previous submission, reset submitted state for retake
-        if (submitted && previousSubmission) {
-            setSubmitted(false);
-        }
         setAnswers({ ...answers, [questionIdx]: optionIdx });
     };
 
     const handleSubmit = async () => {
-        // Allow resubmission - students can retake quizzes
-        // Just show a warning if they've already submitted
-        if (submitted && previousSubmission) {
-            const confirmRetake = window.confirm(
-                "You have already submitted this quiz. Do you want to submit again? Your new score will replace the previous one."
-            );
-            if (!confirmRetake) {
-                return;
-            }
-            // Reset submission state to allow new submission
-            setSubmitted(false);
-            setPreviousSubmission(null);
-        }
+    // "Retake Quiz" after a result: clear the answers for a fresh attempt
+    if (submitted) {
+      setSubmitted(false);
+      setAnswers({});
+      setError(null);
+      return;
+    }
 
         // Validate all questions are answered
         if (Object.keys(answers).length !== quiz.length) {
@@ -768,7 +773,7 @@ function QuizInterface({ quiz, courseId, lessonId, enrollment, onComplete }) {
                                         >
                                             <input
                                                 type="radio"
-                                                name="quiz-option"
+                                                name={`quiz-${lessonId}-${qIdx}`}
                                                 checked={answers[qIdx] === oIdx}
                                                 onChange={() => {
                                                     if (!loading) {
@@ -807,7 +812,7 @@ function QuizInterface({ quiz, courseId, lessonId, enrollment, onComplete }) {
 
                 <button
                     onClick={handleSubmit}
-                    disabled={loading || Object.keys(answers).length !== quiz.length}
+                    disabled={loading || (!submitted && Object.keys(answers).length !== quiz.length)}
                     className="btn btn-primary btn-sm sm:btn-md mt-4 sm:mt-6 w-full"
                 >
                     {loading ? (

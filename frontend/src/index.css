@@ -35,6 +35,7 @@
 
   /* States - Matching color scheme */
   --color-info: #50727B;
+  --color-info-content: #ffffff;
   --color-success: #78A083;
   --color-warning: #F59E0B;
   --color-error: #EF4444;
@@ -79,6 +80,7 @@
 
   /* States - Matching color scheme */
   --color-info: #50727B;
+  --color-info-content: #ffffff;
   --color-success: #78A083;
   --color-warning: #FBBF24;
   --color-error: #F87171;

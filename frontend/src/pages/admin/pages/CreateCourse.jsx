@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { createCourseAsync } from "../../../store/slices/adminSlice";
+import { createCourseAsync, clearError, clearSuccess } from "../../../store/slices/adminSlice";
+import { toLocalInput } from "../../../utils/date";
 import { useNavigate } from "react-router-dom";
 
 export default function CreateCourse() {
@@ -18,6 +19,12 @@ export default function CreateCourse() {
         batches: [],
         syllabus: [],
     });
+
+    // do not show the previous submission\'s messages on a fresh form
+    useEffect(() => {
+        dispatch(clearSuccess());
+        dispatch(clearError());
+    }, [dispatch]);
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -66,7 +73,7 @@ export default function CreateCourse() {
         };
 
         dispatch(createCourseAsync(payload)).then((result) => {
-            if (!result.payload?.message && !error) {
+            if (createCourseAsync.fulfilled.match(result)) {
                 setTimeout(() => navigate("/admin/courses"), 1500);
             }
         });
@@ -408,7 +415,7 @@ export default function CreateCourse() {
                                                                 />
                                                                 <input
                                                                     type="datetime-local"
-                                                                    value={lesson?.liveClassDate ? new Date(lesson.liveClassDate).toISOString().slice(0, 16) : ""}
+                                                                    value={toLocalInput(lesson?.liveClassDate)}
                                                                     onChange={(e) => {
                                                                         const newSyllabus = form.syllabus.map((mod, mIdx) => {
                                                                             if (mIdx === modIdx) {

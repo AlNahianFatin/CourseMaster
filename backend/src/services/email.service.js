@@ -20,6 +20,8 @@ const transporter = nodemailer.createTransport({
 //   }
 // });
 
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 const sendWelcomeEmail = async (userEmail, userName) => {
     // Don't send email if email service is not configured
     if (!process.env.EMAIL_USER || !process.env.EMAIL_PASSWORD) {
@@ -47,7 +49,7 @@ const sendWelcomeEmail = async (userEmail, userName) => {
           </div>
           
           <div style="background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px;">
-            <p style="font-size: 16px; margin-top: 0;">Hi <strong>${userName}</strong>,</p>
+            <p style="font-size: 16px; margin-top: 0;">Hi <strong>${escapeHtml(userName)}</strong>,</p>
             
             <p style="font-size: 16px;">
               Thank you for joining CourseMaster! We're thrilled to have you on board and excited to be part of your learning journey.

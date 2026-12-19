@@ -1,8 +1,23 @@
 // service to handle course-related operations
 
 const Course = require("../models/Course");
+const Enrollment = require("../models/Enrollment");
+const { isValidObjectId } = require("mongoose");
 
-const getCourses = async (query) => {
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Public view of a course: lesson titles only, no videos, links, prompts or quiz answers
+const toPublic = (course) => {
+  const data = course.toObject();
+  data.syllabus = (data.syllabus || []).map((mod) => ({
+    _id: mod._id,
+    title: mod.title,
+    lessons: (mod.lessons || []).map(({ _id, title }) => ({ _id, title })),
+  }));
+  return data;
+};
+
+const getCourses = async (query, user) => {
   const {
     page = 1,
     limit = 8,
@@ -20,8 +35,8 @@ const getCourses = async (query) => {
 
   if (search && typeof search === "string") {
     filter.$or = [
-      { title: { $regex: search, $options: "i" } },
-      { instructorName: { $regex: search, $options: "i" } },
+      { title: { $regex: escapeRegex(search), $options: "i" } },
+      { instructorName: { $regex: escapeRegex(search), $options: "i" } },
     ];
   }
 
@@ -51,17 +66,22 @@ const getCourses = async (query) => {
   ]);
 
   return {
-    courses,
+    courses: user?.role === "admin" ? courses : courses.map(toPublic),
     total,
     page: pageNum,
     totalPages: Math.ceil(total / limitNum),
   };
 };
 
-const getCourseById = async (id) => {
-  const course = await Course.findById(id);
+const getCourseById = async (id, user) => {
+  const course = isValidObjectId(id) ? await Course.findById(id) : null;
   if (!course) throw new Error("Course not found");
-  return course;
+
+  const fullAccess =
+    user?.role === "admin" ||
+    (user && (await Enrollment.exists({ student: user.id, course: id })));
+
+  return fullAccess ? course : toPublic(course);
 };
 
 module.exports = { getCourses, getCourseById };

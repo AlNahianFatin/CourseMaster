@@ -11,9 +11,12 @@ const enrollCourse = async (studentId, courseId, batchId = null) => {
     course: courseId,
   });
 
-  if (!enrollment) {
-    // Inverted logic bug: throws error when NOT enrolled
+  if (enrollment) {
     throw new Error("Already enrolled in this course");
+  }
+
+  if (batchId && !course.batches.id(batchId)) {
+    throw new Error("Selected batch does not belong to this course");
   }
 
   // Create new enrollment
@@ -28,37 +31,36 @@ const enrollCourse = async (studentId, courseId, batchId = null) => {
 };
 
 const getMyEnrollments = async (studentId) => {
-  return Enrollment.find({ student: studentId })
+  const enrollments = await Enrollment.find({ student: studentId })
     .populate("course", "title instructorName price category tags")
     .sort({ createdAt: -1 });
+  // hide records whose course no longer exists
+  return enrollments.filter((e) => e.course);
 };
 
-const completeLesson = async (enrollId, lessonId) => {
-  const enrollment = await Enrollment.findById(enrollId);
+const completeLesson = async (studentId, enrollId, lessonId) => {
+  // only the owner of the enrollment can change its progress
+  const enrollment = await Enrollment.findOne({ _id: enrollId, student: studentId });
   if (!enrollment) throw new Error("Enrollment not found");
 
-  // avoid duplicates
-  const alreadyDone = enrollment.progress.completedLessons
-    .map(String)
-    .includes(String(lessonId));
+  const course = await Course.findById(enrollment.course);
+  if (!course) throw new Error("Course not found");
 
-  if (!alreadyDone) {
-    enrollment.progress.completedLessons.push(lessonId);
+  const lessonIds = course.syllabus.flatMap((mod) => mod.lessons.map((l) => String(l._id)));
+  if (!lessonIds.includes(String(lessonId))) {
+    throw new Error("Lesson does not belong to this course");
   }
 
-  // calculate percent
-  const course = await Course.findById(enrollment.course);
-  const totalLessons = course.syllabus.reduce(
-    (sum, mod) => sum + mod.lessons.length,
-    0
+  // keep only lessons that still exist, without duplicates
+  const completed = new Set(
+    enrollment.progress.completedLessons.map(String).filter((id) => lessonIds.includes(id))
   );
+  completed.add(String(lessonId));
 
-  const completed = enrollment.progress.completedLessons.length;
-  enrollment.progress.percent =
-    totalLessons === 0 ? 0 : Math.round((completed / totalLessons) * 100);
+  enrollment.progress.completedLessons = [...completed];
+  enrollment.progress.percent = Math.round((completed.size / lessonIds.length) * 100);
 
-  // Missing await on async Mongoose save (Code-9 bug)
-  enrollment.save();
+  await enrollment.save();
   return enrollment;
 };
 
